@@ -121,7 +121,7 @@ Trip cards now open their detail modal directly. The separate expansion action a
 
 ## Live map and journey timing
 
-Vehicles use the restored circular markers with white heading arrows, mode colors and per-vehicle position ages in their details. White outlined dots are DKV stops. Hover a stop for its name or click it for serving lines and **Start here / Go here** actions. The map legend can hide stops. The line, maximum-transfers and transfer-stop controls support typing, dropdown selection and keyboard navigation. Routine live-feed updates and stale snapshots do not produce banners or notifications.
+Vehicles use enlarged 3D fleet models with per-vehicle position ages in their details. White outlined dots are DKV stops. Hover a stop for its name or click it for serving lines and **Start here / Go here** actions. The map legend can hide stops. The line, maximum-transfers and transfer-stop controls support typing, dropdown selection and keyboard navigation. Routine live-feed updates and stale snapshots do not produce banners or notifications.
 
 Routing now consumes the DKV **GTFS-RT trip-updates** endpoint through a shared 20-second backend cache. Only full snapshots with a header no older than 120 seconds (and not more than 30 seconds in the future) are applied. An individual update must also be fresh, match a known static trip and explicit service date, and identify compatible stop sequences/IDs. The router applies delays or absolute event times, propagates usable delays, resets at NO_DATA, excludes canceled trips and disables boarding/alighting at skipped stops. Added/unscheduled services and differential snapshots are not supported. Invalid timing forecasts fall back to the timetable; skipped-stop restrictions remain enforced. Original scheduled times are retained alongside forecasts. Vehicle GPS movement alone is not used to invent ETA predictions.
 
@@ -133,9 +133,9 @@ The tests additionally cover delay-adjusted totals, missed connections, cancella
 
 ## Direction correction
 
-Circular vehicle markers retain their arrows. Headings now prioritize displacement between increasing vehicle timestamps (at least 8 metres, no more than 180 seconds apart, with a plausible speed bound). Repeated/out-of-order reports and small GPS jitter retain the established direction. During animated movement, the visible movement vector is checked against the forward route segment. Reverse GPS drift within 80 metres of the route cannot flip the arrow against that segment. Heading history resets when the trip changes. This fixes a zero-degree report making an eastbound vehicle point north.
+3D vehicle orientations prioritize displacement between increasing vehicle timestamps (at least 8 metres, no more than 180 seconds apart, with a plausible speed bound). Repeated/out-of-order reports and small GPS jitter retain the established direction. During animated movement, the visible movement vector is checked against the forward route segment. Reverse GPS drift within 80 metres of the route cannot flip the arrow against that segment. Heading history resets when the trip changes. This fixes a zero-degree report making an eastbound vehicle point north.
 
-Until movement evidence exists, the fallback uses a usable reported heading or an ordered local stop segment. The DKV feed frequently provides zero for heading, so route context takes precedence over that ambiguous zero. Current stop sequence/status is used when present; unmatched trips use compatible route, service day, direction and stop information. The card identifies movement-derived, vehicle-reported, route-estimated or uncertain direction. These fallbacks are estimates, not a guarantee of exact physical orientation at every instant, especially on curved roads between sparse reports. No arrows are hidden.
+Until movement evidence exists, the fallback uses a usable reported heading or an ordered local stop segment. The DKV feed frequently provides zero for heading, so route context takes precedence over that ambiguous zero. Current stop sequence/status is used when present; unmatched trips use compatible route, service day, direction and stop information. The card identifies movement-derived, vehicle-reported, route-estimated or uncertain direction. These fallbacks are estimates, not a guarantee of exact physical orientation at every instant, especially on curved roads between sparse reports. The same heading drives each 3D model.
 
 ## Selected vehicle route
 
@@ -145,15 +145,15 @@ Unmatched route variants use stop-to-stop connections because the static feed ha
 
 The tests cover partial route splits, stops already reached, false stopped flags, approaching the first stop, terminus completion, repeated stops on loops, nearest-segment fallback and completed/ahead map features.
 
-## Optional 3D view and mapped routes
+## 3D map and mapped routes
 
-The map starts in 2D on every page load. The 2D/3D control changes pitch and building visibility while retaining the map centre and zoom. Selecting a vehicle continues to leave the camera alone. Existing circular arrows remain visible and use the projected local travel direction, including when the camera rotates or tilts. Buildings are loaded lazily from OpenFreeMap when 3D is first selected, appear from neighborhood zoom, and use approximate footprint heights. No AI, API key, database or extra paid service is involved. The original raster basemap remains under the building layer, so its established styling and the ordinary 2D view are retained.
+The map opens in 3D at a 50-degree pitch. There is no 2D switch or circular arrow marker. Selecting a vehicle leaves the camera alone. OpenFreeMap supplies approximate building heights at neighborhood zoom. The original raster basemap remains under the building layer. No AI, API key, database or extra paid service is involved.
 
-The bundled `backend/geometry/osm-routes.json` supplies mapped road/track paths for compatible trip patterns. Its OSM/ODbL source and refresh instructions are in `backend/geometry/README.md`. Run `npm run geometry:refresh` after refreshing the timetable, and restart the backend to load it. Live movement and rider journey lines use the same path geometry in both map views. Unmatched variants remain explicitly approximate.
+The bundled `backend/geometry/osm-routes.json` supplies mapped road/track paths for compatible trip patterns. Its OSM/ODbL source and refresh instructions are in `backend/geometry/README.md`. Run `npm run geometry:refresh` after refreshing the timetable, and restart the backend to load it. Live movement and rider journey lines use the same path geometry. Unmatched variants remain explicitly approximate.
 
 Movement between compatible timestamped reports follows the intervening path vertices rather than cutting across bends. Reports within 30 m of their matched path may be displayed on that path; distant points, changed trips, implausible speeds and stale motion do not get forced into that animation. No movement beyond a received endpoint is forecast. Route progress splits along the mapped line; GPS offsets use a separate connector. Tests cover direction/order matching, loops, turns, off-route observations, trip changes, pitched/rotated arrow projection and the bundled geometry invariants.
 
-Browser validation covers default 2D, lazy building loading, switching both ways and selecting live vehicles in 3D. Actual-device mobile frame-rate benchmarking remains outstanding. The 3D view is optional so riders can retain the simpler map.
+Browser validation covers the default 3D view, city-scale model visibility, model-footprint picking, filters, and vehicle details without camera changes. Actual-device mobile frame-rate benchmarking remains outstanding.
 
 
 ## Live-map startup and recovery
@@ -163,14 +163,32 @@ Cold-start vehicle requests share one upstream fetch and wait for it together. T
 Frontend polling is single-flight, has a request timeout, retries initial failures/empty responses automatically and resumes when the browser comes online or returns to the foreground. Vehicle layers initialize on map style readiness rather than waiting for raster tiles. Ordinary recovery adds no feed-count banners or update notifications. An upstream outage can still prevent new real positions; the app recovers without requiring a manual page refresh when data returns.
 
 ### 3D fleet
-The optional 3D view lazily loads Three.js and original procedural fleet models:
-silver Conecto-inspired buses, blue/white Trollino-inspired trolleybuses with twin
-poles, and yellow CAF-inspired five-section trams. DKV vehicle pages informed the
-visual references; no external photographs, textures or model assets are bundled.
+The map loads Three.js and original procedural fleet models: silver
+Conecto-inspired buses, blue/white Trollino-inspired trolleybuses with twin poles,
+and yellow CAF-inspired five-section trams. DKV vehicle pages informed the visual
+references; no external photographs, textures or model assets are bundled.
 The feed does not supply reliable exact vehicle-model assignments, so these are
-representative fleet symbols. Models appear from zoom 14, slightly enlarged for
-readability at wider scales, at physical scale from zoom 17. Direction and position
-come from the same observed/interpolated data as 2D; no movement is extrapolated.
+representative fleet symbols. Models render at every supported zoom, with a
+screen-size floor of 38 px for buses/trolleybuses and 54 px for trams. They become
+physical scale when zoomed sufficiently close. Symbols render above buildings
+and retain internal 3D depth so city-scale vehicles remain visible.
 Models share one MapLibre WebGL context and use instanced meshes batched by material.
-2D remains the default. Arrow markers remain available in both views. No keys,
-database, or paid model/tile services are required. Zoom up to 20 for inspection.
+No keys, database, or paid model/tile services are required. Zoom up to 20.
+
+Vehicle animation belongs to timestamped reports and persists across metadata
+refreshes, selection changes and filter updates. New reports start at the currently
+drawn position. Age-only updates cannot restart or snap an active transition.
+The selected route refreshes at most five times per second while models keep
+animating each frame. Popup route projections are cached between camera changes.
+No movement beyond a received endpoint is forecast.
+
+### Rollback and private repositories
+The pre-3D-only version is committed as **Save optional 3D fleet** and tagged
+`optional-3d-checkpoint` locally and in both private repositories:
+- https://github.com/emmanuelkyeremeh/debrecen-radar-frontend
+- https://github.com/emmanuelkyeremeh/debrecen-radar-backend
+
+Use `git switch -c review-optional-3d optional-3d-checkpoint` to inspect that version
+without discarding current changes. The active combined workspace retains all
+source together; the two repositories preserve their respective component and
+shared geometry, with small frontend modules mirrored for backend regression tests.
