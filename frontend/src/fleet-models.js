@@ -23,5 +23,5 @@ export function createFleetTemplate(mode){
  }
  if(mode==='trolleybus'){box('stripe',2.58,.15,11.9,0,1.52,0);box('metal',1.8,.35,3.8,0,3.6,.6,true);for(const side of [-1,1]){rod('rubber',[side*.47,3.75,.4],[side*.63,5.65,5.3],.045);rod('metal',[side*.63,5.65,5.3],[side*.63,5.7,5.75],.065);}}
  if(mode==='tram'){for(const side of [-1,1]){rod('metal',[side*.55,3.65,-2.5],[side*.55,4.7,-1.1]);rod('metal',[side*.55,4.7,-1.1],[side*.55,5.45,-2.5]);}rod('rubber',[-.95,5.45,-2.5],[.95,5.45,-2.5],.065);}
- const batches=[];for(const [key,geometries] of parts){const geometry=mergeGeometries(geometries);geometries.forEach(g=>g.dispose());geometry.computeBoundingBox();const material=new THREE.MeshStandardMaterial({color:colors[key],roughness:key==='glass'?.23:.72,metalness:key==='metal'?.5:.08});batches.push({geometry,material});}return {mode,length:total,batches};
+ const batches=[];for(const [key,geometries] of parts){const geometry=mergeGeometries(geometries);geometries.forEach(g=>g.dispose());geometry.computeBoundingBox();const material=new THREE.MeshStandardMaterial({color:colors[key],roughness:key==='glass'?.23:.72,metalness:key==='metal'?.5:.08});batches.push({key,geometry,material});}return {mode,length:total,batches};
 }

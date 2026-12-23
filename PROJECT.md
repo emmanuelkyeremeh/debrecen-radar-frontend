@@ -145,9 +145,9 @@ Unmatched route variants use stop-to-stop connections because the static feed ha
 
 The tests cover partial route splits, stops already reached, false stopped flags, approaching the first stop, terminus completion, repeated stops on loops, nearest-segment fallback and completed/ahead map features.
 
-## 3D map and mapped routes
+## Map views and mapped routes
 
-The map opens in 3D at a 50-degree pitch. There is no 2D switch or circular arrow marker. Selecting a vehicle leaves the camera alone. OpenFreeMap supplies approximate building heights at neighborhood zoom. The original raster basemap remains under the building layer. No AI, API key, database or extra paid service is involved.
+The map opens in 3D at a 50-degree pitch. The header provides a 2D/3D toggle. Both views keep the same fleet models, without circular arrow markers; only camera pitch and building visibility change. Selecting a vehicle leaves the camera alone. OpenFreeMap supplies approximate building heights at neighborhood zoom. The original raster basemap remains under the building layer. No AI, API key, database or extra paid service is involved.
 
 The bundled `backend/geometry/osm-routes.json` supplies mapped road/track paths for compatible trip patterns. Its OSM/ODbL source and refresh instructions are in `backend/geometry/README.md`. Run `npm run geometry:refresh` after refreshing the timetable, and restart the backend to load it. Live movement and rider journey lines use the same path geometry. Unmatched variants remain explicitly approximate.
 
@@ -169,8 +169,11 @@ and yellow CAF-inspired five-section trams. DKV vehicle pages informed the visua
 references; no external photographs, textures or model assets are bundled.
 The feed does not supply reliable exact vehicle-model assignments, so these are
 representative fleet symbols. Models render at every supported zoom, with a
-screen-size floor of 38 px for buses/trolleybuses and 54 px for trams. They become
-physical scale when zoomed sufficiently close. Symbols render above buildings
+city-scale size floor of 38 px for buses/trolleybuses and 54 px for trams. From zoom
+13 to 18 this floor grows smoothly to 95 px and 135 px respectively. At very close
+zoom the physical model can grow larger still. The same scale rule applies in
+2D and 3D. A white outer halo and thin mode-colored silhouette separate the
+vehicles from a quieter basemap; stop dots recede at city zoom. Symbols render above buildings
 and retain internal 3D depth so city-scale vehicles remain visible.
 Models share one MapLibre WebGL context and use instanced meshes batched by material.
 No keys, database, or paid model/tile services are required. Zoom up to 20.
@@ -192,3 +195,11 @@ Use `git switch -c review-optional-3d optional-3d-checkpoint` to inspect that ve
 without discarding current changes. The active combined workspace retains all
 source together; the two repositories preserve their respective component and
 shared geometry, with small frontend modules mirrored for backend regression tests.
+
+### Vehicle legibility research
+Ordnance Survey's symbology guidance recommends sufficient figure-ground contrast
+and readable symbol sizes: https://docs.os.uk/more-than-maps/geographic-data-visualisation/guide-to-cartography/symbology .
+Three.js offers OutlinePass (https://threejs.org/docs/pages/OutlinePass.html).
+This app instead uses instanced back-face silhouettes with constant CSS-pixel
+width, avoiding full-screen postprocessing on MapLibre's shared canvas. Only body
+silhouettes are outlined so internal window and articulation details stay clean.

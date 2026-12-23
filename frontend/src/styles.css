@@ -16,3 +16,5 @@
 
 
 .vehicle-hit-target{width:36px;height:36px;padding:0;border:0;background:transparent;box-shadow:none;pointer-events:none;border-radius:4px}.vehicle-hit-target:focus-visible{outline:2px solid #253b77;outline-offset:3px}
+
+.view-switch{display:flex;gap:3px;padding:3px;background:#eff2f7;border-radius:7px}.view-switch button{border:0;border-radius:5px;background:transparent;color:#7a8aa3;font:600 10px Roboto,Arial,sans-serif;min-height:28px;padding:5px 10px;cursor:pointer}.view-switch button[aria-pressed=true]{color:#29477e;background:#fff;box-shadow:0 1px 3px #243a5a16}.view-switch button:focus-visible{outline:2px solid #6b91cc;outline-offset:2px}@media(max-width:620px){.header-actions{gap:7px}.view-switch button{padding:5px 7px}}

@@ -1,7 +1,9 @@
 // A cartographic size floor keeps the fleet readable at city scale. Physical models
-// grow naturally once zoomed close enough. No zoom threshold makes vehicles vanish.
-export function fleetScale(width,height,mode){
- const pixels=mode==='tram'?54:38;
+// grow progressively above city zoom, in both flat and pitched views.
+export function fleetScale(width,height,mode,zoom=12.8){
+ const close=Math.max(0,Math.min(1,(zoom-13)/5));
+ const eased=close*close*(3-2*close);
+ const pixels=(mode==='tram'?54:38)*(1+1.5*eased);
  return Math.max(1,pixels/Math.max(.001,width,height));
 }
 export function hitFleet(rectangles,point){
