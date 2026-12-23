@@ -1,0 +1,12 @@
+{
+  "projection": "local equirectangular",
+  "standardParallel": 47.2,
+  "debrecen": {
+    "longitude": 21.62444,
+    "latitude": 47.53167,
+    "svgX": 95.22505901738812,
+    "svgY": 56.87167749254898
+  },
+  "source": "https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson",
+  "borderVertices": 214
+}
