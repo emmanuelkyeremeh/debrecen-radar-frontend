@@ -105,7 +105,7 @@ No Supabase project is needed for this slice. No code in the prior hackathon or 
 
 ## Interaction and search update
 
-The navigation has a persistent EN/HU switch and a ticking Debrecen clock. The UI uses Roboto. The app requests browser geolocation when the network first loads; an accepted, local position becomes the origin. If permission is declined, unsupported or the position lies outside the service area, search remains available. A late location response does not overwrite a manually selected origin. Coordinates are not saved to local storage. Only the language preference is persisted.
+The navigation has a persistent EN/HU switch and a ticking Debrecen clock. The UI uses Roboto. The Use my location button requests browser geolocation; an accepted, local position becomes the origin. Permission denial, unsupported browsers, unavailable positions and timeouts show distinct feedback; manual search remains available. A late location response does not overwrite a manually selected origin. Coordinates are not saved to local storage. Only the language preference is persisted.
 
 The new keyboard-accessible comboboxes search accent-insensitive DKV stop names immediately, then fetch place/address suggestions after 700 ms of idle typing. General place search uses a server-side Photon proxy with a shared 1.2-second request spacing, bounded pending queue and 200-query memory cache. It uses a fixed Debrecen bias and bounding box; it does not send the rider's current coordinates to the geocoder. Known cities other than Debrecen are excluded. Search text is sent to Photon; OSM attribution is displayed beside results. No paid Google API or credentials are required. Results are OSM-based and will differ in coverage and ranking from Google.
 
@@ -115,9 +115,9 @@ Vehicle cards open from their selected map point, follow it as the map or vehicl
 
 Destinations use the matched trip headsign or final stop. If a trip ID is missing from static data, inference requires a matching route, explicit direction, compatible stop and service day, and unanimous destination across the candidate trips. Such destinations are labeled as inferred. Ambiguous cases show the route description without a fabricated destination or a “Destination unavailable” placeholder. Public feed headings are checked against the matched forward route segment where the vehicle is close enough to that route.
 
-Each trip option can expand into a keyboard-accessible modal with totals, walking/waiting/riding breakdown, leg details and expandable intermediate scheduled stops. Escape closes it and focus returns to its opener.
+Each trip option is a keyboard-accessible map selector with totals, walking/waiting/riding breakdown and leg details in the selected card. Selecting it displays its route without a trip modal.
 
-Trip cards now open their detail modal directly. The separate expansion action and aggregate live-position count panel have been removed. The empty trip state uses a sad face and plain-language “preferences” rather than “constraints.” The new dartboard/Hungary logo and favicon are geographic SVGs; see `frontend/branding/README.md` for sources, projection and regeneration instructions.
+Trip cards select their route directly. Expansion actions and the aggregate live-position count panel have been removed. The empty trip state uses a sad face and plain-language “preferences” rather than “constraints.” The new dartboard/Hungary logo and favicon are geographic SVGs; see `frontend/branding/README.md` for sources, projection and regeneration instructions.
 
 ## Live map and journey timing
 
@@ -203,3 +203,21 @@ Three.js offers OutlinePass (https://threejs.org/docs/pages/OutlinePass.html).
 This app instead uses instanced back-face silhouettes with constant CSS-pixel
 width, avoiding full-screen postprocessing on MapLibre's shared canvas. Only body
 silhouettes are outlined so internal window and articulation details stay clean.
+
+## Planning controls and responsive layout
+Location is requested directly from the Use my location button. Fresh browser
+coordinates are used only after permission; denial, timeout, unsupported browsers
+and device unavailability have distinct feedback. Browsers cannot be forced to
+re-prompt a previously denied permission. Reset everything clears endpoints,
+results, preferences, departure settings, location feedback, selections and filters;
+it restores the initial camera and 3D view, preserving the selected interface language.
+Late location, routing and preference responses cannot restore a reset selection.
+Trip cards select their journey on the map, without a trip modal.
+
+Phones use Plan / Map / Trips panels with touch-sized controls. Tablets use two
+columns; desktops keep the three-column workspace. Map resize observation preserves
+the same live renderer across panel changes. Route framing waits for a visible map.
+Browser checks covered 320, 390, 820 and 1440 px, denied-location feedback, reset,
+and mobile search → results → map selection. Physical-device performance remains
+a separate check. Fleet reference and modelling skill notes are in
+frontend/branding/FLEET-MODELS.md.

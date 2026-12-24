@@ -1,11 +1,11 @@
 import {startVehiclePolling} from './vehicle-polling.js';
 import SearchSelect from './SearchSelect.jsx';
-import TripModal from './TripModal.jsx';
+import {requestCurrentLocation,locationFeedback} from './location.js';
 import RadarMap from './RadarMap.jsx';
 import VehicleCard from './VehicleCard.jsx';
 import PlaceInput from './PlaceInput.jsx';
 import { LanguageProvider, useLanguage } from './i18n.jsx';
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import maplibregl from 'maplibre-gl';
 import { Radar, ArrowUpDown, LocateFixed, MapPin, ArrowRight, ChevronRight, Clock3, Footprints, BusFront, TramFront, SlidersHorizontal, X, Sparkles, RefreshCw, Navigation, Layers, CircleHelp } from 'lucide-react';
@@ -79,13 +79,13 @@ function App() {
   const lastQuery=useRef(null),selectedKey=useRef('');
   const [departNow,setDepartNow]=useState(true);
   const [mapView,setMapView]=useState('3d');
+  const [mobilePanel,setMobilePanel]=useState('map'),[resetVersion,setResetVersion]=useState(0),[locationStatus,setLocationStatus]=useState(null);
+  const geoRequest=useRef(0),aiRevision=useRef(0);
   const [now, setNow] = useState(new Date()),
-    [tripModal, setTripModal] = useState(null),
     [locating, setLocating] = useState(false);
   const originRevision=useRef(0);
-  const selectFrom=value=>{originRevision.current++;setFrom(value);setError('');};
-  const geoRequested = useRef(false),
-    positionRef = useRef(new Map());
+  const selectFrom=value=>{originRevision.current++;setFrom(value);setError('');setLocationStatus(null);};
+  const positionRef = useRef(new Map());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -114,13 +114,6 @@ function App() {
     [aiBusy, setAiBusy] = useState(false),
     [showInfo, setShowInfo] = useState(false),
     [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    if (network && !geoRequested.current) {
-      geoRequested.current = true;
-      locate();
-    }
-  }, [network]);
-  const closeTripModal=useCallback(()=>setTripModal(null),[]);
   const mapRef = useRef(null),
     requestId = useRef(0);
   const selected = results?.options[selectedIndex],
@@ -178,6 +171,7 @@ function App() {
       if (id === requestId.current) {
         setResults(r);
         setSelectedIndex(0);
+        setVehicle(null);setMobilePanel('trips');
       }
     } catch (e) {
       if (id === requestId.current) setError(e.message);
@@ -186,60 +180,49 @@ function App() {
     }
   }
   async function locate() {
-    const revision=originRevision.current;
-    setLocating(true);
-    setError('');
-    if (!navigator.geolocation) {
-      setLocating(false);
-      return;
-    }
-    setError('');
-    navigator.geolocation.getCurrentPosition(p => {
-      setLocating(false);
+    const revision=originRevision.current,id=++geoRequest.current;
+    setLocating(true);setLocationStatus(null);
+    try{const point=await requestCurrentLocation();
+      if(id!==geoRequest.current)return;setLocating(false);
       if(revision!==originRevision.current)return;
-      const point = {
-        lat: p.coords.latitude,
-        lon: p.coords.longitude,
-        name: "My location"
-      };
-      if (point.lat < 47.3 || point.lat > 47.8 || point.lon < 21.3 || point.lon > 22) {
-        return;
-      }
-      setFrom(point);
-      mapRef.current?.flyTo({
-        center: [point.lon, point.lat],
-        zoom: 14
-      });
-    }, () => {
-      // Location is optional: denial, timeout and unavailable positions fall back to search.
-      setLocating(false);
-    }, {
-      timeout: 10000,
-      maximumAge: 60000
-    });
+      if(point.lat<47.3||point.lat>47.8||point.lon<21.3||point.lon>22){setLocationStatus({kind:'info',message:'Your location was found. This planner covers Debrecen; choose a starting point in Debrecen.'});return;}
+      selectFrom(point);setLocationStatus({kind:'info',message:'Your location is ready as the starting point.'});
+      mapRef.current?.flyTo({center:[point.lon,point.lat],zoom:14});
+    }catch(error){if(id!==geoRequest.current)return;setLocating(false);if(revision===originRevision.current)setLocationStatus({kind:'error',message:locationFeedback(error)});}
   }
+  function resetAll(){
+    originRevision.current++;geoRequest.current++;aiRevision.current++;requestId.current++;
+    lastQuery.current=null;selectedKey.current='';
+    setFrom(null);setTo(null);setConstraints({...defaults});setResults(null);setSelectedIndex(0);
+    const current=localNow();setDate(current.date);setTime(current.time);setDepartNow(true);
+    setVehicle(null);setPinMode('');setNl('');setAiMessage('');setAiBusy(false);setError('');setBusy(false);setLocating(false);setLocationStatus(null);setDirty(false);
+    setFilters({bus:true,tram:true,trolleybus:true,stops:true});setMapView('3d');setShowInfo(false);setMobilePanel('plan');setResetVersion(n=>n+1);
+  }
+  function chooseTrip(index){setSelectedIndex(index);setVehicle(null);setMobilePanel('map');}
   async function interpret() {
+    const revision=++aiRevision.current;
     setAiBusy(true);
     setAiMessage('');
     try {
       const r = await api('interpret', {
         text: nl
       });
+      if(revision!==aiRevision.current)return;
       if (r.constraints) setConstraints(c => ({
         ...c,
         ...r.constraints
       }));
       setAiMessage(r.message);
     } catch (e) {
-      setAiMessage(e.message);
+      if(revision===aiRevision.current)setAiMessage(e.message);
     } finally {
-      setAiBusy(false);
+      if(revision===aiRevision.current)setAiBusy(false);
     }
   }
   useEffect(()=>{
     if(!results||dirty)return;let active=true,pending=false;const controller=new AbortController();
     const refresh=async()=>{if(pending||!lastQuery.current)return;pending=true;const revision=requestId.current;const query={...lastQuery.current,...(departNow?liveDeparture():{})};
-      try{const r=await api('plan',query,controller.signal);if(!active||revision!==requestId.current)return;const index=r.options.findIndex(o=>tripKey(o)===selectedKey.current);setResults(r);setSelectedIndex(index<0?0:index);setTripModal(previous=>previous?(r.options.find(o=>tripKey(o)===tripKey(previous))||previous):null);}catch{/* Background updates stay quiet; keep the last rendered result. */}finally{pending=false;}};
+      try{const r=await api('plan',query,controller.signal);if(!active||revision!==requestId.current)return;const index=r.options.findIndex(o=>tripKey(o)===selectedKey.current);setResults(r);setSelectedIndex(index<0?0:index);}catch{/* Background updates stay quiet; keep the last rendered result. */}finally{pending=false;}};
     const timer=setInterval(refresh,20000);return()=>{active=false;controller.abort();clearInterval(timer);};
   },[!!results,dirty,departNow]);
   const point = p => {
@@ -250,7 +233,7 @@ function App() {
       name: `Map pin · ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`
     };
     (target === 'from' ? selectFrom : setTo)(v);
-    setPinMode('');
+    setPinMode('');setMobilePanel('plan');
   };
   if (!network) return <div className="loading"><Logo /><h1>Debrecen Radar</h1><p>{(loadError&&t(loadError)) || t("Loading the city\u2019s network\u2026")}</p>{loadError && <button onClick={() => location.reload()}>{t("Try again")}</button>}</div>;
   return <div className="app-shell">
@@ -260,18 +243,23 @@ function App() {
             minute: '2-digit',
             hour12: false
           })}</time> <span>Debrecen</span></div><nav className="header-actions"><div className="view-switch" role="group" aria-label={language==='hu'?'Térképnézet':'Map view'}>{['2d','3d'].map(view=><button key={view} type="button" aria-pressed={mapView===view} onClick={()=>setMapView(view)}>{view.toUpperCase()}</button>)}</div><div className="language-switch" role="group" aria-label="Language / Nyelv"><button type="button" aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>EN</button><button type="button" aria-pressed={language === 'hu'} onClick={() => setLanguage('hu')}>HU</button></div><button className="about-button" aria-label={t("About the data")} onClick={() => setShowInfo(!showInfo)}><CircleHelp size={18} /><span>{t("About the data")}</span></button></nav></header>
-  <main className="workspace">
-   <aside className="planner"><div className="planner-heading"><span className="eyebrow">{t("YOUR CITY, YOUR WAY")}</span><h1>{t("Where are we going?")}</h1><p>{t("A trip that fits your plans.")}</p></div>
+  <nav className="mobile-workspace-nav" aria-label={t('Workspace')}>
+   {['plan','map','trips'].map(panel=><button type="button" key={panel} aria-pressed={mobilePanel===panel} aria-controls={panel+'-panel'} onClick={()=>setMobilePanel(panel)}>{t(panel==='plan'?'Plan':panel==='map'?'Map':'Trips')}{panel==='trips'&&results?` (${results.options.length})`:''}</button>)}
+  </nav>
+  <main className={'workspace mobile-panel-'+mobilePanel}>
+   <aside className="planner" id="plan-panel"><div className="planner-heading"><span className="eyebrow">{t("YOUR CITY, YOUR WAY")}</span><h1>{t("Where are we going?")}</h1><p>{t("A trip that fits your plans.")}</p></div>
     {network.meta.demo && <div className="notice demo">{t("DEMO \xB7 Original synthetic services. These are not real departures.")}</div>}
-    <form onSubmit={e => {
+    <button type="button" className="reset-button" onClick={resetAll}><RefreshCw size={14}/>{t('Reset everything')}</button>
+    <form key={resetVersion} onSubmit={e => {
           e.preventDefault();
           findTrips();
         }}>
-     <div className="places"><PlaceInput label={t("From")} id="from" value={from} onChange={selectFrom} network={network} onPin={() => setPinMode('from')} /><div className="place-connector" /><PlaceInput label={t("To")} id="to" value={to} onChange={setTo} network={network} onPin={() => setPinMode('to')} /><button type="button" className="swap" title={t("Swap origin and destination")} onClick={() => {
+     <div className="places"><PlaceInput label={t("From")} id="from" value={from} onChange={selectFrom} network={network} onPin={() => {setPinMode('from');setMobilePanel('map');}} /><div className="place-connector" /><PlaceInput label={t("To")} id="to" value={to} onChange={setTo} network={network} onPin={() => {setPinMode('to');setMobilePanel('map');}} /><button type="button" className="swap" title={t("Swap origin and destination")} onClick={() => {
               selectFrom(to);
               setTo(from);
             }}><ArrowUpDown size={16} /></button></div>
-     <button type="button" className="location-button" onClick={locate}><LocateFixed size={14} /> {t(locating ? t("Locating\u2026") : t("Use my location"))}</button>
+     <button type="button" className="location-button" onClick={locate} disabled={locating}><LocateFixed size={14} /> {t(locating ? t("Locating\u2026") : t("Use my location"))}</button>
+     {locationStatus&&<div className={'location-feedback '+locationStatus.kind} role={locationStatus.kind==='error'?'alert':'status'}>{t(locationStatus.message)}</div>}
      <div className="departure-row"><label>{t("Departure date")}<input aria-label={t("Departure date")} type="date" value={departNow?localNow().date:date} onChange={e => {setDepartNow(false);setDate(e.target.value);}} /></label><label>{t("Time \xB7 Debrecen")}<input aria-label={t("Departure time")} type="time" value={departNow?localNow().time:time} onChange={e => {setDepartNow(false);setTime(e.target.value);}} /></label><button type="button" title={t("Set departure to now")} className="icon-button" onClick={() => {
               const n = localNow();setDepartNow(true);
               setDate(n.date);
@@ -292,7 +280,7 @@ function App() {
     </form>
     <div className="planner-footnote"><span className="schedule-dot" /> {t('Live times when available · Timetable fallback')}</div>
    </aside>
-   <section className="map-section"><RadarMap viewMode={mapView} network={network} live={live} selected={dirty ? null : selected} onPoint={point} pinMode={pinMode} filters={filters} setVehicle={setVehicle} mapRef={mapRef} positionRef={positionRef} from={from} to={to} selectedVehicle={vehicle} />
+   <section className="map-section" id="map-panel"><RadarMap resetToken={resetVersion} viewMode={mapView} network={network} live={live} selected={dirty ? null : selected} onPoint={point} pinMode={pinMode} filters={filters} setVehicle={setVehicle} mapRef={mapRef} positionRef={positionRef} from={from} to={to} selectedVehicle={vehicle} />
     <div className="map-top"><div className="city-label">DEBRECEN <span>47.5316° N · 21.6273° E</span></div></div>
 
     {pinMode && <div className="pin-notice"><MapPin size={17} /> {language==='hu'?'Kattints a térképre:':'Click the map to set your'} {pinMode === 'from' ? t('Origin') : t('Destination')}<button className="icon-button" onClick={() => setPinMode('')} aria-label={t("Cancel map selection")}><X size={17} /></button></div>}
@@ -304,7 +292,7 @@ function App() {
                 background: color
               }} />{mode === 'trolleybus' ? t("Trolley") : mode === 'tram' ? t("Trams") : t("Buses")}</label>)}<label><input type="checkbox" checked={filters.stops} onChange={e=>setFilters(f=>({...f,stops:e.target.checked}))}/><span className="stop-key"/>{t('Stops')}</label></div><div className="map-caption">{vehicle?.tripRoute ? (vehicle.tripRoute.geometry?(language==='hu'?'Jármű útvonala · Térképezett közút / vágány':'Vehicle route · Mapped road / track'):(language==='hu'?'Jármű útvonala · Becsült vonal a megállók között':'Vehicle route · Approximate stop-to-stop line')) : selected && !dirty ? (selected.legs.filter(l=>l.type==='ride').every(l=>!l.approximate)?(language==='hu'?'Térképezett közúti / vágányútvonal · Becsült gyaloglás':'Mapped road / track route · Approximate walking'):(language==='hu'?'Egyes szakaszok becslések · Becsült gyaloglás':'Some route sections are approximate · Approximate walking')) : t("Select a vehicle for its line and position age.")}</div></div>
    </section>
-   <aside className="results-panel"><div className="results-heading"><span className="eyebrow">{t("THE OPTIONS, COMPARED")}</span><h2>{results ? language==='hu'?`${results.options.length} útvonal`:`${results.options.length} ${results.options.length===1?'way':'ways'} to go` : t("Your next move")}</h2><p>{results ? (language==='hu'?'Indulások · ':'Departures · ')+(results.date||date) : t("Choose your stops. Keep your preferences.")}</p></div>
+   <aside className="results-panel" id="trips-panel"><div className="results-heading"><span className="eyebrow">{t("THE OPTIONS, COMPARED")}</span><h2>{results ? language==='hu'?`${results.options.length} útvonal`:`${results.options.length} ${results.options.length===1?'way':'ways'} to go` : t("Your next move")}</h2><p>{results ? (language==='hu'?'Indulások · ':'Departures · ')+(results.date||date) : t("Choose your stops. Keep your preferences.")}</p></div>
     {dirty && results && <div className="notice">{t("Preferences changed. Find trips again to update your options.")}</div>}
     {!results ? <div className="empty-results"><div className="route-art"><span>A</span><i /><TramFront size={30} /><i /><span>B</span></div><h3>{t("A little choice goes a long way.")}</h3><p>{t("Compare distinct routes, see the trade-offs, and choose the journey that works for you.")}</p><div className="feature"><Clock3 size={17} /><span>{t("Real timetable departures")}</span></div><div className="feature"><Footprints size={17} /><span>{t("Walking, waiting and riding")}</span></div><div className="feature"><SlidersHorizontal size={17} /><span>{t("Your line. Your transfer. Your call.")}</span></div></div> : !results.options.length ? <div className="no-results"><span className="no-trip-face" role="img" aria-label={language==='hu'?'Szomorú arc':'Sad face'}>😔</span><h3>{t("No matching trip")}</h3><p>{t(results.reason)}</p><button className="secondary-button" onClick={() => {
             const c = {
@@ -314,7 +302,7 @@ function App() {
             };
             setConstraints(c);
             setResults(null);
-          }}>{t("Try more options")}</button><small>{t("Resets line and transfer preferences, allows 2 km walking and 10 extra minutes. Find trips again to search.")}</small></div> : <div className={'trip-list ' + (dirty ? 'outdated' : '')}>{results.options.map((trip, i) => <div className="trip-option" key={i}><button className={'trip-card ' + (selectedIndex === i ? 'selected' : '')} onClick={() => {setSelectedIndex(i);setTripModal(trip);}} aria-haspopup="dialog"><div className="trip-top"><span className="trip-tag">{i === 0 ? constraints.preferLessWalking ? t("Least walking found") : t("Earliest arrival found") : `${language==='hu'?'Alternatíva':'Alternative'} ${i}`}</span><strong>{mins(trip.totalSeconds)}<small> {language==='hu'?'perc':'min'}</small></strong></div><div className="timing-source">{t(trip.scheduled?'Scheduled times':'Live arrival estimates')}</div><div className="trip-times">{clock(trip.departure)} <ArrowRight size={15} /> {clock(trip.arrival)}<span>{trip.transfers === 0 ? t("Direct") : language==='hu'?`${trip.transfers} átszállás`:`${trip.transfers} transfer${trip.transfers>1?'s':''}`}</span></div><div className="trip-lines">{trip.legs.filter(l => l.type === 'ride').map((l, j) => <React.Fragment key={j}>{j > 0 && <ChevronRight size={13} />}<Badge route={l.route} /></React.Fragment>)}<span>{trip.walk} m {language==='hu'?'gyalog':'walk'}</span></div><div className="time-bar"><i style={{
+          }}>{t("Try more options")}</button><small>{t("Resets line and transfer preferences, allows 2 km walking and 10 extra minutes. Find trips again to search.")}</small></div> : <div className={'trip-list ' + (dirty ? 'outdated' : '')}>{results.options.map((trip, i) => <div className="trip-option" key={i}><button className={'trip-card ' + (selectedIndex === i ? 'selected' : '')} onClick={() => chooseTrip(i)} aria-pressed={selectedIndex===i} title={t('Show on map')}><div className="trip-top"><span className="trip-tag">{i === 0 ? constraints.preferLessWalking ? t("Least walking found") : t("Earliest arrival found") : `${language==='hu'?'Alternatíva':'Alternative'} ${i}`}</span><strong>{mins(trip.totalSeconds)}<small> {language==='hu'?'perc':'min'}</small></strong></div><div className="timing-source">{t(trip.scheduled?'Scheduled times':'Live arrival estimates')}</div><div className="trip-times">{clock(trip.departure)} <ArrowRight size={15} /> {clock(trip.arrival)}<span>{trip.transfers === 0 ? t("Direct") : language==='hu'?`${trip.transfers} átszállás`:`${trip.transfers} transfer${trip.transfers>1?'s':''}`}</span></div><div className="trip-lines">{trip.legs.filter(l => l.type === 'ride').map((l, j) => <React.Fragment key={j}>{j > 0 && <ChevronRight size={13} />}<Badge route={l.route} /></React.Fragment>)}<span>{trip.walk} m {language==='hu'?'gyalog':'walk'}</span></div><div className="time-bar"><i style={{
                   flex: Math.max(trip.walkSeconds, 1),
                   background: '#8694ae'
                 }} /><i style={{
@@ -329,7 +317,6 @@ function App() {
   </main>
   <footer className="statusbar"><span><span className="status-dot" /> {network.meta.demo ? t("SYNTHETIC DEMO") : t("DKV TIMETABLE")} <b>{network.stops.length} {language==='hu'?'megálló':'stops'} · {network.routes.length} {language==='hu'?'járat':'routes'}</b></span><span>{language==='hu'?'Érvényes:':'Service through'} {network.meta.endDate?.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3')}<span className="desktop-only"> · {t("Cosmo Hacks build")}</span></span></footer>
   {showInfo && <div className="modal-backdrop" onClick={() => setShowInfo(false)}><section className="info-modal" role="dialog" aria-modal="true" aria-label={t("About the data")} onClick={e => e.stopPropagation()}><button autoFocus className="close" onClick={() => setShowInfo(false)} aria-label={t("Close data information")}><X /></button><Logo /><h2>{t("A radar for your everyday city.")}</h2><p>{t("Citywide DKV buses, trams and trolleybuses. Timetables compute the trips. Live markers show reported positions. AI only suggests preferences for your review.")}</p><p>{language==='hu'?'A 3D-térkép épületmagasságai becslések. A járművek a közeli térképezett útvonalhoz illeszkedhetnek; az animáció nem jelez előre mozgást.':'The 3D map uses approximate building heights. Vehicles may be matched to a nearby mapped route; animation does not predict movement.'} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors · ODbL</a> · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a></p><p>{language==='hu'?'A 3D járművek a DKV flottája által ihletett, stilizált modellek, nem az egyes járművek pontos másolatai. Mindkét térképnézet ugyanazokat a modelleket használja. Városi léptékben is jól láthatók, és nagyításkor tovább nőnek.':'3D vehicles are stylized models inspired by the DKV fleet, rather than exact models of individual vehicles. Both map views use the same models. They stay enlarged at city scale and grow as you zoom in.'}</p><h3>{t("Timetable & positions")}</h3><p>{network.meta.agency}. {language==='hu'?'Letöltve:':'Retrieved'} {new Date(network.meta.fetchedAt).toLocaleString(language==='hu'?'hu-HU':'en-GB')}. {language==='hu'?'A nyilvános újrafelhasználási feltételek nem tisztázottak; egyelőre csak helyi fejlesztésre.':network.meta.reuse}</p><p>{(language==='hu'?'Az illeszkedő járatok térképezett közúti és vágányútvonalat használnak; más járatoknál a megállók közötti vonal becslés. A gyalogos kapcsolatok becslések. Az időpontok friss járatadatokon, egyébként menetrenden alapulnak.':'Matching trip variants use mapped road and track paths; other routes use approximate stop-to-stop lines. Walking links are approximate. Fresh trip updates adjust times; other trips use the timetable.')}</p><p>{t("The search covers the next four hours, up to three transfers and distinct bounded alternatives. Extra time is measured against the earliest result found with up to 2 km walking and three transfers.")}</p><p><a href="https://github.com/public-transport/transitous/blob/main/feeds/hu.json" target="_blank" rel="noreferrer">{t("Feed discovery: Transitous Hungary")}</a> · <a href="https://www.dkv.hu" target="_blank" rel="noreferrer">{t("Check official DKV information")}</a></p><p>{t("Geolocation is optional and used only for the current search. No accounts or database. Natural-language requests, when enabled, go to Cloudflare Workers AI.")}</p></section></div>}
-  {tripModal && <TripModal trip={tripModal} date={results?.date || date} dirty={dirty} expired={!results?.options.some(o=>tripKey(o)===tripKey(tripModal))} onClose={closeTripModal} />}
  </div>;
 }
 const appRoot=import.meta.hot?.data.appRoot||createRoot(document.getElementById('root'));
