@@ -11,3 +11,9 @@ work/
 backend/data/osm-cache/
 
 backend/data/vehicles-snapshot.pb*
+
+# Private runtime state and deployment artifacts must never enter source control.
+backend/data/private/
+backend/data/places/semantic-build.json
+*.pem
+*.key

@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {summarizePlan} from '../src/trip-history.js';
+test('saved tour cards retain their verified time window',()=>{const tour={window:{start:'20:00',end:'22:00',minutes:120},coverage:['centre']};const plan=summarizePlan({date:'2026-12-28',tour,options:[]});assert.deepEqual(plan.tour,tour);assert.equal(plan.date,'2026-12-28');});

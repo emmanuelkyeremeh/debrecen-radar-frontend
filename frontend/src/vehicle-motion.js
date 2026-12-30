@@ -1,5 +1,5 @@
-import {matchVehiclePath} from '../../shared/path-geometry.js';
-import {matchRouteProgress,constrainHeading} from '../../shared/route-geometry.js';
+import {matchVehiclePath} from './geometry/path-geometry.js';
+import {matchRouteProgress,constrainHeading} from './geometry/route-geometry.js';
 import {displayVehiclePosition,interpolatePosition,movementBearing} from './map-utils.js';
 
 // Animation state belongs to reports, not popup selection, age labels or React renders.

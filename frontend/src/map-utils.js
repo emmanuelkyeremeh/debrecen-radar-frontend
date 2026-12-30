@@ -1,5 +1,5 @@
-import {matchVehiclePath,pointAlong,slicePath,preparePath} from '../../shared/path-geometry.js';
-import {matchRouteProgress,metresBetween} from '../../shared/route-geometry.js';
+import {matchVehiclePath,pointAlong,slicePath,preparePath} from './geometry/path-geometry.js';
+import {matchRouteProgress,metresBetween} from './geometry/route-geometry.js';
 export function interpolatePosition(a,b,progress){
  const p=Math.max(0,Math.min(1,progress)),eased=p*p*(3-2*p),g=b.tripRoute?.geometry;
  if(g&&a.tripId===b.tripId&&a.tripRoute?.geometry?.id===g.id){

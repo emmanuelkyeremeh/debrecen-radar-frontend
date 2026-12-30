@@ -1,6 +1,8 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {requestCurrentLocation,locationFeedback} from '../src/location.js';
-test('the location action directly asks the browser for a fresh device position',async()=>{let calls=0;const geolocation={getCurrentPosition(success,error,options){calls++;assert.equal(options.maximumAge,0);assert.equal(options.enableHighAccuracy,true);assert.equal(options.timeout,12000);success({coords:{latitude:47.53,longitude:21.62}});}};assert.deepEqual(await requestCurrentLocation({geolocation,secure:true}),{lat:47.53,lon:21.62,name:'My location'});assert.equal(calls,1);});
-test('denial is surfaced with permission guidance, never as an out-of-area result',async()=>{const denied={code:1};await assert.rejects(requestCurrentLocation({geolocation:{getCurrentPosition(ok,fail){fail(denied);}},secure:true}),error=>error===denied);const message=locationFeedback(denied);assert.match(message,/not allowed/);assert.match(message,/permissions/);assert.doesNotMatch(message,/outside/);});
-test('timeout, unavailable location, unsupported browser and insecure context are distinct',async()=>{assert.match(locationFeedback({code:3}),/too long/);assert.match(locationFeedback({code:2}),/could not determine/);await assert.rejects(requestCurrentLocation({geolocation:null,secure:true}),e=>e.kind==='unsupported');await assert.rejects(requestCurrentLocation({secure:false}),e=>e.kind==='secure');});
+import test from 'node:test';import assert from 'node:assert/strict';import {providedLocationState} from '../src/location.js';
+test('legacy device coordinates are not restored as a supplied starting point',()=>{
+ const old={from:{name:'My location',lat:47.49,lon:19.04},to:'forum',context:{intent:{fromQuery:'My location',toQuery:'Forum',useLocation:true},resolved:{from:'device',to:'forum'}}};
+ const result=providedLocationState(old);assert.equal(result.from,null);assert.equal(result.to,'forum');assert.equal(result.context.intent.fromQuery,undefined);assert.equal(result.context.intent.useLocation,undefined);assert.equal(result.context.resolved.from,undefined);assert.equal(result.question.field,'from');assert.doesNotMatch(result.question.en,/browser|location|outside/i);assert.equal(old.from.name,'My location');
+});
+test('explicit stops and user-selected map pins remain available',()=>{
+ for(const from of ['station',{name:'Campus Hotel',lat:47.54,lon:21.64},{name:'Map pin',lat:47.54,lon:21.64}])assert.deepEqual(providedLocationState({from}).from,from);
+});
